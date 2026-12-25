@@ -1,0 +1,92 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>优化进度视图组件测试</title>
+<style>
+  body { color: #eee; background: #080708; font: 14px "Microsoft YaHei UI", sans-serif; }
+  form { width: min(506px, 94%); padding: 16px; border-radius: 22px; background: #211f22; box-sizing: border-box; margin: 380px auto 0; }
+  footer { margin-top: 20px; text-align: right; }
+</style>
+<output></output>
+<div data-codex-composer-root>
+  <form>
+    <div contenteditable="true" class="ProseMirror">请梳理这个项目的架构和模块依赖。</div>
+    <footer><span data-codex-prompt-enhancer-button>取消</span></footer>
+  </form>
+</div>
+<script type="module">
+  // Run via the existing frontend dev server at /injection/progress/view.test.html.
+  // Append ?manual to inspect interaction with the running component.
+  import { createProgressView } from "./view";
+  import { createProgressFrame } from "./model";
+
+  const root = document.querySelector("[data-codex-composer-root]");
+  const form = root.querySelector("form");
+  const output = document.querySelector("output");
+  const assert = (value, message) => {
+    if (!value) {
+      output.textContent = "FAIL: " + message;
+      throw new Error(message);
+    }
+  };
+  const durationsUs = [16000, 8000, 21000, 7000, 24000, 186000, 30000, 1250000];
+  const snapshot = { sequence: 1, phase: "running", durationsUs };
+  const editor = root.querySelector(".ProseMirror");
+  editor.focus();
+  const top = form.getBoundingClientRect().top;
+  const view = createProgressView(root);
+  const shadow = view.element.shadowRoot;
+  const panel = shadow.querySelector(".panel");
+  const tiles = [...shadow.querySelectorAll(".tile")];
+  const tip = shadow.getElementById("details");
+  view.update(createProgressFrame("thread", snapshot, 0));
+  if (location.search.includes("manual")) {
+    view.element.addEventListener("pointerenter", () => output.textContent = "hovered");
+    view.element.addEventListener("pointerleave", () => output.textContent = "outside");
+  } else {
+    await document.fonts.ready;
+    await Promise.all(panel.getAnimations().map(a => a.finished));
+    const center = el => el.getBoundingClientRect().left + el.getBoundingClientRect().width / 2;
+    assert(Math.abs(center(panel) - center(form)) <= 1, "horizontal alignment");
+    assert(tiles.length === 6 && new Set(tiles.map(t => t.offsetTop)).size === 2, "two rows");
+    assert(document.activeElement === editor && form.getBoundingClientRect().top === top, "composer stability");
+    const settled = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const picker = document.createElement("button");
+    picker.textContent = "选择项目";
+    picker.style.height = "36px";
+    root.style.marginTop = "380px";
+    form.style.marginTop = "0";
+    root.prepend(picker);
+    await settled();
+    assert(Math.abs(center(panel) - center(form)) <= 1, "project row preserves horizontal anchor");
+    assert(Math.abs(picker.getBoundingClientRect().top - panel.getBoundingClientRect().bottom - 15) <= 1,
+      "progress panel clears project picker");
+    picker.remove();
+    root.style.marginTop = "0";
+    root.style.minHeight = "100vh";
+    form.style.marginTop = "380px";
+    root.style.display = "flow-root";
+    await settled();
+    assert(Math.abs(form.getBoundingClientRect().top - panel.getBoundingClientRect().bottom - 15) <= 1,
+      "page-sized wrapper uses editor edge");
+    tiles[0].click();
+    assert(tip.matches(":popover-open") && tip.querySelectorAll(".node").length === 2 &&
+      tip.textContent.includes("创建优化任务"), "draft details");
+    tiles[3].click();
+    const other = tiles[0].querySelector("canvas");
+    const frozen = other.toDataURL();
+    view.update(createProgressFrame("thread", snapshot, 250));
+    assert(tip.textContent.includes("1.50 s") && other.toDataURL() === frozen, "incremental update");
+    const message = "<b>保留原稿</b>";
+    view.update(createProgressFrame("thread", { ...snapshot, phase: "failed" }, 0, message));
+    const error = shadow.getElementById("problem");
+    assert(error.textContent === message && !error.firstElementChild, "error is plain text");
+    view.update(createProgressFrame("thread", { ...snapshot, phase: "completed",
+      durationsUs: [...durationsUs, 13000, 35000] }, 0));
+    assert(shadow.getElementById("status").textContent === "优化完成" && !error.textContent, "completed");
+    view.destroy();
+    assert(!view.element.isConnected && !tip.matches(":popover-open"), "cleanup");
+    output.textContent = "PASS";
+  }
+</script>

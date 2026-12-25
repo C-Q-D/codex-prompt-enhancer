@@ -1,0 +1,239 @@
+:host {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  -webkit-app-region: no-drag;
+  font: 13px "Microsoft YaHei UI", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  appearance: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.action:focus-visible,
+.menu[data-input="keyboard"] button:focus {
+  outline: 2px solid #95b5ff;
+  outline-offset: -2px;
+}
+
+.action {
+  width: 29px;
+  height: 28px;
+  border-radius: 20px;
+  transition: background 150ms ease, transform 100ms ease;
+}
+
+.action:not([aria-disabled="true"]):hover,
+.action[aria-expanded="true"] {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.action:not([aria-disabled="true"]):active {
+  transform: scale(.96);
+}
+
+.action[aria-disabled="true"] {
+  color: #777;
+  cursor: default;
+}
+
+.action svg {
+  width: 19px;
+  height: 19px;
+  overflow: visible;
+}
+
+.action[data-state="cancel"] svg {
+  animation: spin 1s linear infinite;
+}
+
+.feather {
+  transition: filter .2s;
+}
+
+.action:is(:hover, :focus-visible) .feather {
+  filter: drop-shadow(0 0 3px #b593ff88);
+}
+
+.plume {
+  animation: write 3.6s ease-in-out infinite;
+  transform-origin: 3px 17px;
+}
+
+.glint {
+  animation: twinkle 3.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.action:is(:hover, :focus-visible) .plume {
+  animation-duration: 1.8s;
+}
+
+.action:is(:hover, :focus-visible) .glint {
+  animation-duration: 1.4s;
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes write {
+  0%, 50%, 100% { transform: none; }
+  63% { transform: rotate(-9deg); }
+  78% { transform: translateX(1px) rotate(6deg); }
+}
+
+@keyframes twinkle {
+  0%, 52%, 100% { opacity: .87; transform: scale(.92); }
+  64% { opacity: .62; transform: scale(.74); }
+  78% { opacity: 1; transform: scale(1.16) rotate(12deg); }
+}
+
+[popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: visible;
+  width: max-content;
+  max-width: calc(100vw - 16px);
+  color: #f5f5f6;
+}
+
+.hint,
+.error {
+  padding: 10px 13px;
+  background: linear-gradient(155deg, #303034, #232326);
+  border: 1px solid #ffffff21;
+  border-radius: 13px;
+  box-shadow: 0 8px 22px #0006, inset 0 1px #ffffff05;
+  pointer-events: none;
+}
+
+.hint:popover-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  animation: reveal .14s ease-out;
+}
+
+.hint span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hint span + span {
+  border-left: 1px solid #ffffff26;
+  padding-left: 12px;
+}
+
+.hint svg {
+  width: 15px;
+  height: 18px;
+  flex: none;
+}
+
+.menu {
+  padding: 4px;
+  background: linear-gradient(165deg, #303034, #242426 80%);
+  border: 1px solid #ffffff21;
+  border-radius: 14px;
+  box-shadow: 0 10px 25px #0007, 0 2px 6px #0004, inset 0 1px #ffffff06;
+  transform-origin: 80% bottom;
+}
+
+.menu:popover-open {
+  animation: open-menu .15s ease-out;
+}
+
+.menu[data-placement="below"] {
+  transform-origin: 80% top;
+}
+
+.menu button {
+  min-height: 38px;
+  padding: 0 11px 0 9px;
+  gap: 10px;
+  outline: none;
+  border-radius: 10px;
+  transition: background .12s;
+}
+
+.menu button:hover,
+.menu[data-input="keyboard"] button:focus {
+  background: #ffffff10;
+}
+
+.menu button:active {
+  background: #ffffff18;
+}
+
+.menu svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+}
+
+.menu .arrow {
+  width: 14px;
+  height: 14px;
+  color: #99999f;
+  margin-left: 8px;
+  transition: color .15s, transform .15s;
+}
+
+.menu button:hover .arrow {
+  color: #eee;
+  transform: translate(1px, -1px);
+}
+
+@keyframes open-menu {
+  from { opacity: 0; transform: translateY(3px) scale(.96); }
+}
+
+@keyframes reveal {
+  from { opacity: 0; transform: translateY(3px); }
+}
+
+.error {
+  max-width: min(360px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  border-color: #ffaaa04d;
+}
+
+.announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .action:not([aria-disabled="true"]):active,
+  .menu button:hover .arrow {
+    transform: none;
+  }
+}

@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>增强按钮会话切换集成回归</title>
+<body>
+<output id="result">Running</output>
+<script type="module">
+  import { Schema } from 'prosemirror-model';
+  import { EditorState } from 'prosemirror-state';
+  import { EditorView } from 'prosemirror-view';
+  import { createBridge } from '../bridge.ts';
+  import { installController } from '../controller/index.ts';
+
+  const nativeId = 'client-new-thread:4b990932-1a41-41a4-bb33-ea6b2d23a7a8';
+  const firstDraft = '新聊天原稿';
+  const optimizedDraft = '新聊天优化稿';
+  const threadDraft = '已有会话的独立草稿';
+  const schema = new Schema({ nodes: {
+    doc: { content: 'paragraph+' },
+    paragraph: { content: 'text*', toDOM: () => ['p', 0] },
+    text: {},
+  } });
+
+  function check(condition, description) {
+    if (!condition) throw new Error(description);
+  }
+
+  async function settle() {
+    for (let frame = 0; frame < 4; frame++) await new Promise(resolve => requestAnimationFrame(resolve));
+  }
+
+  function composer(placement, text) {
+    const root = document.createElement('section');
+    root.setAttribute('data-codex-composer-root', '');
+    root.setAttribute('data-composer-placement', placement);
+    const view = new EditorView(root, { state: EditorState.create({
+      doc: schema.node('doc', null, schema.node('paragraph', null, schema.text(text))),
+    }) });
+    const dictate = document.createElement('button');
+    dictate.setAttribute('aria-label', '听写');
+    dictate.textContent = '听写';
+    root.append(dictate);
+    root.__reactFiber$fixture = { memoizedProps: {
+      composerController: { view },
+      browserConversationId: placement === 'home' ? nativeId : undefined,
+    } };
+    return { root, view };
+  }
+
+  async function exercise(phase) {
+    const container = document.createElement('div');
+    container.innerHTML = `
+      <button type="button">新聊天</button>
+      <button type="button" data-app-action-sidebar-thread-id="local:thread-a">会话 A</button>
+      <div data-response-update-thread="thread-a" hidden>已有回复</div>`;
+    const [newChat, row, response] = container.children;
+    let home = composer('home', firstDraft);
+    const thread = composer('thread', threadDraft);
+    thread.root.hidden = true;
+    container.append(home.root, thread.root);
+    document.body.append(container);
+    const events = [];
+    const identity = { windowId: 'window', pageId: `page-${phase}` };
+    const bridge = createBridge(identity, raw => events.push(JSON.parse(raw)));
+    const receive = event => check(bridge.receive({ ...identity, version: 1, ...event }), 'rejected ' + event.type);
+    const controller = installController(bridge);
+    const progressRoot = () => document.querySelector('[data-codex-prompt-enhancer-progress]')?.shadowRoot;
+    const last = type => events.findLast(event => event.type === type);
+    const action = () => container.querySelector('[data-codex-prompt-enhancer-button]')?.shadowRoot.querySelector('.action');
+    const expectAction = expected => check(action()?.dataset.state === expected, `expected ${expected}, found ${action()?.dataset.state}`);
+
+    try {
+      controller.announceSession();
+      await settle();
+      expectAction('optimize');
+      action().click();
+      const request = last('optimization.start');
+      check(request?.session.kind === 'new', 'expected a new-session optimization request');
+      const scope = { session: request.session, draftVersion: request.draftVersion, requestId: request.requestId };
+      const apply = { type: 'draft.apply', ...scope, snapshot: request.snapshot, body: optimizedDraft };
+      check(Number.isSafeInteger(request.readUs), 'start must include local read timing');
+      receive({ type: 'optimization.progress', ...scope,
+        progress: { sequence: 3, phase: 'running', durationsUs: Array(9).fill(500) } });
+      receive({ type: 'optimization.progress', ...scope,
+        progress: { sequence: 2, phase: 'running', durationsUs: [1, 2] } });
+      await settle();
+      check(progressRoot()?.querySelectorAll('.tile').length === 6, 'progress should have six groups');
+      check(progressRoot().getElementById('progress').textContent === '9 / 12 节点', 'late update must not roll progress back');
+      let written;
+      if (phase === 'restore') {
+        receive(apply);
+        written = last('draft.writeAck');
+        check(Number.isSafeInteger(written.writeUs), 'write acknowledgement must include write timing');
+        receive({ type: 'optimization.state', ...scope, draftVersion: written.writtenVersion,
+          status: 'restorable', expectedSnapshot: written.snapshot,
+          progress: { sequence: 4, phase: 'completed', durationsUs: Array(12).fill(1000) } });
+        await settle();
+        check(progressRoot()?.getElementById('status').textContent === '优化完成', 'completed snapshot did not render');
+        check(written.status === 'applied' && home.view.state.doc.textContent === optimizedDraft, 'optimized draft must be written before navigation');
+      }
+
+      row.click();
+      newChat.click();
+      await settle();
+      expectAction(phase);
+
+      // The outgoing thread arrives after the first return has already bound.
+      home.root.remove();
+      home.view.destroy();
+      thread.root.hidden = false;
+      response.hidden = false;
+      row.setAttribute('data-app-action-sidebar-thread-active', 'true');
+      await settle();
+      check(!progressRoot(), 'progress from the original session must be hidden');
+      check(last('session.changed').session.id === 'thread-a', 'the delayed thread must be the active session while visible');
+      if (phase === 'cancel') {
+        receive(apply);
+        check(last('draft.writeAck').status === 'deferred', 'late apply must defer while the other thread is active');
+      }
+      check(thread.view.state.doc.textContent === threadDraft, 'late result must not update the other thread');
+
+      thread.root.hidden = true;
+      response.hidden = true;
+      row.removeAttribute('data-app-action-sidebar-thread-active');
+      home = composer('home', phase === 'restore' ? optimizedDraft : firstDraft);
+      container.append(home.root);
+      await settle();
+      expectAction(phase);
+      action().click();
+      const resumed = last(phase === 'cancel' ? 'optimization.cancel' : 'restore.request');
+      check(resumed?.session.id === request.session.id && resumed.requestId === request.requestId, 'original request must remain actionable');
+      if (phase === 'restore') {
+        receive({ type: 'draft.restore', ...scope, draftVersion: written.writtenVersion,
+          expectedSnapshot: written.snapshot, snapshot: request.snapshot });
+        check(last('draft.writeAck').status === 'applied' && home.view.state.doc.textContent === firstDraft, 'restore must write back the original draft');
+      } else {
+        receive(apply);
+        check(last('draft.writeAck').status === 'stale' && home.view.state.doc.textContent === firstDraft, 'cancel must reject late delivery');
+      }
+
+      action().click();
+      const previous = last('optimization.start');
+      check(previous.requestId !== request.requestId && previous.session.id === request.session.id, 'a second request must start on the returned draft');
+      newChat.click();
+      await settle();
+      expectAction('optimize');
+      check(last('session.changed').session.id !== previous.session.id, 'explicit new chat must clear the local identity even if the native slot is reused');
+      receive({ type: 'draft.apply', session: previous.session, requestId: previous.requestId,
+        draftVersion: previous.draftVersion, snapshot: previous.snapshot, body: '不得写入新草稿' });
+      check(last('draft.writeAck').status === 'deferred' && home.view.state.doc.textContent === firstDraft,
+        'a late result from the old draft must not write to the new draft');
+    } finally {
+      controller.dispose();
+      check(!progressRoot(), 'progress host leaked after disposal');
+      if (!home.view.isDestroyed) home.view.destroy();
+      thread.view.destroy();
+      container.remove();
+    }
+  }
+
+  const result = document.querySelector('#result');
+  try {
+    await exercise('cancel');
+    await exercise('restore');
+    result.textContent = JSON.stringify({ passed: ['progress delivery, ordering and cleanup', 'delayed return keeps cancellation', 'delayed return keeps restoration', 'explicit new draft rejects old write'] });
+  } catch (error) {
+    result.textContent = JSON.stringify({ failed: error.stack });
+  }
+</script>
+</body>
+</html>

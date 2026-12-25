@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>C04 星羽按钮组件测试</title>
+<style>
+  body { min-height: calc(100vh + 48px); margin: 24px; background: #111; color: #eee; font: 14px "Microsoft YaHei UI", sans-serif; }
+  #conversation { height: 96px; overflow: auto; }
+  form { margin-top: 4px; padding: 12px; background: #1b1b1b; border-radius: 20px; max-width: 690px; }
+  textarea { box-sizing: border-box; width: 100%; background: none; color: inherit; border: 0; font: inherit; }
+  footer { display: flex; align-items: center; justify-content: end; gap: 4px; overflow: hidden; }
+  :is(footer, #outside) button { background: none; color: inherit; border: 0; height: 28px; }
+</style>
+<div id="conversation"><p style="height: 300px">测试会话正文</p></div>
+<form data-codex-composer-root>
+  <textarea aria-label="测试草稿">保留这段草稿</textarea>
+  <footer>
+    <button type="button" aria-label="听写" hidden>隐藏听写</button>
+    <button type="button" aria-label="听写" id="dictate">听写</button>
+    <button type="submit">发送</button>
+  </footer>
+</form>
+<button type="button" id="outside">外部按钮</button>
+<output></output>
+<script type="module">
+  // Serve the repository root with Vite and open this fixture in Chromium.
+  // Add ?manual to exercise trusted mouse and keyboard input.
+  import { findDictationButton, mountPromptButton } from "../../src/frontend/injection/button/index.ts";
+
+  const form = document.querySelector("form");
+  const dictate = document.querySelector("#dictate");
+  const draft = document.querySelector("textarea");
+  const result = document.querySelector("output");
+  const actions = [];
+  let submissions = 0;
+  let management = 0;
+  form.onsubmit = (event) => { event.preventDefault(); submissions += 1; };
+  const button = mountPromptButton(dictate, {
+    onAction(action) {
+      actions.push(action);
+      button.setState({ optimize: "cancel", cancel: "restore", restore: "optimize" }[action]);
+    },
+    onManage() { management += 1; },
+  });
+  const root = button.element.shadowRoot;
+  const action = root.querySelector(".action");
+  const hint = root.querySelector(".hint");
+  const menu = root.querySelector('[role="menu"]');
+  const item = menu.querySelector('[role="menuitem"]');
+  const error = root.querySelector(".error");
+  const context = () => action.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+  const open = (element) => element.matches(":popover-open");
+  const assert = (condition, message) => { if (!condition) throw new Error(message); };
+
+  if (location.search === "?manual") {
+    button.setState("optimize");
+    window.buttonTest = { button, actions, get management() { return management; }, get submissions() { return submissions; } };
+  } else {
+    try {
+      assert(findDictationButton(form) === dictate, "Find only the visible dictation button");
+      assert(button.element.nextElementSibling === dictate, "Mount directly before dictation");
+      assert(action.getBoundingClientRect().width === 29, "Keep a compact 29 px action hit area");
+      assert(action.getAttribute("aria-disabled") === "true", "Start in disabled state");
+      action.click();
+      assert(actions.length === 0, "Empty draft does not invoke optimize");
+      assert(!context() && open(menu), "Disabled button still opens its context menu");
+      assert(root.activeElement === item, "Focus the manage item");
+      assert(getComputedStyle(item).outlineStyle === "none", "Pointer-opened menu omits the focus ring");
+      item.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      assert(root.activeElement === action && !open(menu), "Escape restores keyboard focus to the action");
+      action.dispatchEvent(new KeyboardEvent("keydown", { key: "F10", shiftKey: true, bubbles: true, cancelable: true }));
+      assert(open(menu) && root.activeElement === item, "Keyboard opens and focuses the menu");
+      assert(getComputedStyle(item).outlineStyle === "solid", "Keyboard-opened menu shows the focus ring");
+      context();
+      const mouseDownAllowed = item.dispatchEvent(new PointerEvent("pointerdown", {
+        button: 0, pointerType: "mouse", bubbles: true, cancelable: true, composed: true,
+      }));
+      // Reproduce the focus change observed in Codex between pointerdown and pointerup.
+      if (mouseDownAllowed) item.blur();
+      await Promise.resolve();
+      assert(open(menu) && root.activeElement === item, "Keep the item focused until the click can reach it");
+      item.click();
+      assert(management === 1 && !open(menu), "Invoke only management and close the menu");
+
+      button.setState("optimize");
+      for (const [label, nextHint] of [["优化", "取消优化"], ["取消", "还原原文"], ["还原", "优化提示词"]]) {
+        assert(action.getAttribute("aria-label") === label, "Expose the current action name");
+        context();
+        assert(open(menu) && menu.children.length === 1, "Right click opens the same single-item menu in each state");
+        action.click();
+        await Promise.resolve();
+        hint.showPopover();
+        const conversation = document.querySelector("#conversation");
+        conversation.scrollTop += 8;
+        await new Promise(resolve => requestAnimationFrame(resolve));
+        assert(open(hint), "Scrolling the conversation keeps the visible hint open");
+        action.click();
+        assert(open(hint) && hint.querySelector("bdi").textContent === nextHint, "A visible hint updates in place after clicking");
+      }
+      assert(actions.join(",") === "optimize,cancel,restore", "Route the three left-click actions");
+      assert(management === 1 && submissions === 0 && draft.value === "保留这段草稿", "Preserve the native draft and submit behavior");
+
+      button.showError("读取失败 <b>无效文件</b>");
+      assert(open(error) && !error.querySelector("b"), "Show the failure as literal text");
+      assert(root.querySelector('[role="status"]').textContent === error.textContent, "Announce the failure");
+      button.clearError();
+      assert(!open(error), "Clear the error on demand");
+
+      context();
+      const next = mountPromptButton(dictate, { onAction() {}, onManage() {} });
+      assert(!button.element.isConnected && !open(menu), "Remount cleans up the previous controls");
+      button.destroy();
+      assert(next.element.isConnected, "Old destroy leaves the replacement mounted");
+      next.destroy();
+      assert(!document.querySelector("[data-codex-prompt-enhancer-button]"), "Destroy removes the component");
+      result.textContent = "C04 component checks passed";
+    } catch (error) {
+      result.textContent = `C04 component check failed: ${error.message}`;
+      throw error;
+    }
+  }
+</script>
+</html>

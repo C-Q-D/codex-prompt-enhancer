@@ -1,0 +1,43 @@
+# 本地研发资料与运行缓存
+/.ai/
+/docs/research/
+/AGENTS.md
+/webview2/
+/src/webview2/
+
+# 本地实验与实测输出
+/.temp/
+/test-results/
+/tests/M04/.probe/
+/tests/M04/.probe-*/
+/src/internal/manager/editor/.probe/
+/src/internal/manager/editor/.probe-*/
+
+# 前端依赖及编译产物
+/src/frontend/node_modules/
+/src/frontend/dist/
+/src/frontend/injection/dist/
+*.tsbuildinfo
+
+# Go 与 Wails 输出，保留 src/build 下的构建输入
+/src/bin/
+*.exe
+*.test
+*.out
+
+# 本机运行配置和环境变量
+/config.json
+/src/config.json
+.env
+.env.*
+!.env.example
+
+# 日志、缓存、编辑器和系统文件
+*.log
+__pycache__/
+*.pyc
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
