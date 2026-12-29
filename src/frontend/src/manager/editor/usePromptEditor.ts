@@ -151,7 +151,7 @@ export function usePromptEditor({ notify, onCreated }: PromptEditorOptions) {
       const name = displayName(createName.value.trim()).trim();
       // The prototype opens a new document with its name as the first heading.
       // Escape Markdown punctuation so the heading shows the literal filename.
-      const heading = name.replace(/[!#$%&'()+,;=@\[\]^`{}_~.\-]/g, "\\$&");
+      const heading = name.replace(/[\\!#$%&'()+,;=@\[\]^`{}_~.\-]/g, "\\$&");
       const result = await CreatePrompt({
         directory: target.directory,
         name: createName.value,
