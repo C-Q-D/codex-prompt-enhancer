@@ -25,14 +25,20 @@ const dictationLabels = new Set([
   "听写", "开始听写", "停止听写", "dictate", "dictation",
   "start dictation", "stop dictation",
 ]);
+const actionLabels = new Set(["发送", "停止", "send", "stop"]);
 
-export function findDictationButton(composer: HTMLElement): HTMLButtonElement | null {
+function findVisibleButtonByLabels(composer: HTMLElement, labels: Set<string>): HTMLButtonElement | null {
   const candidates = Array.from(composer.querySelectorAll<HTMLButtonElement>("button[aria-label]"))
-    .filter((button) => dictationLabels.has(button.getAttribute("aria-label")!.trim().toLowerCase())
+    .filter((button) => labels.has(button.getAttribute("aria-label")!.trim().toLowerCase())
       && button.getClientRects().length > 0
       && button.ownerDocument.defaultView?.getComputedStyle(button).visibility === "visible"
       && !button.closest('[hidden], [inert], [aria-hidden="true"]'));
   return candidates.length === 1 ? candidates[0] : null;
+}
+
+export function findDictationButton(composer: HTMLElement): HTMLButtonElement | null {
+  return findVisibleButtonByLabels(composer, dictationLabels) ?>
+    findVisibleButtonByLabels(composer, actionLabels);
 }
 
 function closePopover(popover: HTMLElement): void {
@@ -272,7 +278,7 @@ export function mountPromptButton(dictation: HTMLButtonElement, options: PromptB
       trigger.dataset.state = next;
       trigger.setAttribute("aria-label", actionLabels[next]);
       trigger.setAttribute("aria-disabled", String(next === "disabled"));
-      trigger.setAttribute("aria-description", `${actionHints[next]}。可打开管理元提示词菜单。`);
+      trigger.setAttribute("aria-description", `${actionHints[next]}\u3002\u53ef\u6253\u5f00\u7ba1\u7406\u5143\u63同\u63d\u7684\u83dc\u5355\u3002`);
       trigger.innerHTML = actionIcon(next);
       hintText.textContent = actionHints[next];
       if (hint.matches(":popover-open")) positionPopover(hint, trigger);
