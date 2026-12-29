@@ -37,7 +37,7 @@ function findVisibleButtonByLabels(composer: HTMLElement, labels: Set<string>): 
 }
 
 export function findDictationButton(composer: HTMLElement): HTMLButtonElement | null {
-  return findVisibleButtonByLabels(composer, dictationLabels) ?>
+  return findVisibleButtonByLabels(composer, dictationLabels) ??
     findVisibleButtonByLabels(composer, actionLabels);
 }
 
@@ -278,7 +278,7 @@ export function mountPromptButton(dictation: HTMLButtonElement, options: PromptB
       trigger.dataset.state = next;
       trigger.setAttribute("aria-label", actionLabels[next]);
       trigger.setAttribute("aria-disabled", String(next === "disabled"));
-      trigger.setAttribute("aria-description", `${actionHints[next]}\u3002\u53ef\u6253\u5f00\u7ba1\u7406\u5143\u63同\u63d\u7684\u83dc\u5355\u3002`);
+      trigger.setAttribute("aria-description", `${actionHints[next]}。可打开管理元提示词菜单。`);
       trigger.innerHTML = actionIcon(next);
       hintText.textContent = actionHints[next];
       if (hint.matches(":popover-open")) positionPopover(hint, trigger);
