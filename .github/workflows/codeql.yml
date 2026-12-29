@@ -91,6 +91,9 @@ jobs:
       if: matrix.build-mode == 'manual'
       shell: bash
       run: |
+        mkdir -p src/frontend/dist src/frontend/injection/dist
+        printf '<!doctype html>\n' > src/frontend/dist/index.html
+        printf '// placeholder for CodeQL extraction\n' > src/frontend/injection/dist/codex.js
         cd src
         go build ./...
 
