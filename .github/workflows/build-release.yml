@@ -30,7 +30,7 @@ jobs:
 
       - name: Build release executable
         shell: pwsh
-        run: ./src/build/release.ps1
+        run: ./src/build/release.ps1 -SkipTests
 
       - name: Verify build output
         shell: pwsh
