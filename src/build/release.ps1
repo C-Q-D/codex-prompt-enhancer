@@ -1,4 +1,7 @@
 #Requires -Version 7.4
+param(
+    [switch]$SkipTests
+)
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
@@ -28,7 +31,9 @@ try {
     npm --prefix frontend run typecheck
 
     node ./build/release-assets.mjs
-    go test -tags production ./...
+    if (-not $SkipTests) {
+        go test -tags production ./...
+    }
 
     $binaryPath = './bin/release/CodexPromptEnhancer.exe'
     go build -tags production -trimpath -buildvcs=false -ldflags '-s -w -H windowsgui' -o $binaryPath .

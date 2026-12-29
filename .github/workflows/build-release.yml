@@ -1,0 +1,57 @@
+name: Build Windows Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: src/go.mod
+          cache-dependency-path: src/go.sum
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: src/frontend/package-lock.json
+
+      - name: Build release executable
+        shell: pwsh
+        run: ./src/build/release.ps1 -SkipTests
+
+      - name: Verify build output
+        shell: pwsh
+        run: |
+          $exe = "src/bin/release/CodexPromptEnhancer.exe"
+          if (-not (Test-Path $exe)) { throw "Build output missing: $exe" }
+          $item = Get-Item $exe
+          Write-Host "Built $($item.FullName) ($($item.Length) bytes)"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CodexPromptEnhancer-windows-x64
+          path: src/bin/release/CodexPromptEnhancer.exe
+          if-no-files-found: error
+
+      - name: Upload executable to GitHub Release
+        if: github.event_name == 'release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh release upload "$TAG" src/bin/release/CodexPromptEnhancer.exe --clobber
