@@ -25,7 +25,7 @@ const dictationLabels = new Set([
   "听写", "开始听写", "停止听写", "dictate", "dictation",
   "start dictation", "stop dictation",
 ]);
-const actionLabels = new Set(["发送", "停止", "send", "stop"]);
+const actionButtonLabels = new Set(["发送", "停止", "send", "stop"]);
 
 function findVisibleButtonByLabels(composer: HTMLElement, labels: Set<string>): HTMLButtonElement | null {
   const candidates = Array.from(composer.querySelectorAll<HTMLButtonElement>("button[aria-label]"))
@@ -38,7 +38,7 @@ function findVisibleButtonByLabels(composer: HTMLElement, labels: Set<string>): 
 
 export function findDictationButton(composer: HTMLElement): HTMLButtonElement | null {
   return findVisibleButtonByLabels(composer, dictationLabels) ??
-    findVisibleButtonByLabels(composer, actionLabels);
+    findVisibleButtonByLabels(composer, actionButtonLabels);
 }
 
 function closePopover(popover: HTMLElement): void {
